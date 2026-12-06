@@ -2,10 +2,10 @@
 
 # ComfyInject
 
-> **This is a fork of [Spadic21/ComfyInject](https://github.com/Spadic21/ComfyInject)**,.
+> **This is a fork of [Spadic21/ComfyInject](https://github.com/Spadic21/ComfyInject)**.
 >
-> **What this fork changes**:
-> - **Profiles**: save the checkpoint generation settings under a name and switch between them from the settings panel. See [Profiles](#profiles).
+> **What this fork changes** (modified from the original starting December 2026):
+> - **Profiles**: save the generation settings under a name and switch between them from the settings panel. See [Profiles](#profiles).
 > - **No-placeholder workflows**: use a plain "Export (API)" workflow from ComfyUI as-is, without adding placeholders by hand; SillyTavern-style `%placeholders%` are accepted too. See [Workflows without placeholders](#workflows-without-placeholders).
 >
 > Everything else works as in the original, and the original's documentation below still applies. All credit for ComfyInject itself goes to its original author. Like the original, this fork is licensed under the [AGPL-3.0](LICENSE).
