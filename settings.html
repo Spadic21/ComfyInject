@@ -12,6 +12,24 @@
                 <input id="comfyinject_host" type="text" class="text_pole" placeholder="http://127.0.0.1:8188" />
             </div>
 
+            <!-- Profiles -->
+            <div id="comfyinject_profile_bar" style="margin-top: 4px;">
+                <label for="comfyinject_profile_select">Profile</label>
+                <small style="display: block; margin-bottom: 4px;">Saves the checkpoint, workflow and everything in Advanced Settings except Max Poll Attempts and Marker Repair Notifications. The host is not part of a profile.</small>
+                <div class="flex-container flexGap5 alignItemsCenter">
+                    <select id="comfyinject_profile_select" class="text_pole" style="flex: 1; min-width: 0;">
+                        <!-- Populated by ui.js -->
+                    </select>
+                    <div id="comfyinject_profile_save" class="menu_button fa-solid fa-floppy-disk" title="Save changes to this profile"></div>
+                    <div id="comfyinject_profile_save_as" class="menu_button fa-solid fa-file-circle-plus" title="Save as a new profile"></div>
+                    <div id="comfyinject_profile_rename" class="menu_button fa-solid fa-pencil" title="Rename this profile"></div>
+                    <div id="comfyinject_profile_delete" class="menu_button fa-solid fa-trash-can" title="Delete this profile"></div>
+                </div>
+                <small id="comfyinject_profile_status" style="display: none; color: var(--warning, orange);">
+                    <i class="fa-solid fa-circle-exclamation"></i> Unsaved changes. Press the save icon to update this profile.
+                </small>
+            </div>
+
             <!-- Checkpoint -->
             <div>
                 <label for="comfyinject_checkpoint">Checkpoint</label>

@@ -2,6 +2,13 @@
 
 # ComfyInject
 
+> **This is a fork of [Spadic21/ComfyInject](https://github.com/Spadic21/ComfyInject)**,.
+>
+> **What this fork changes**:
+> - **Profiles**: save the checkpoint generation settings under a name and switch between them from the settings panel. See [Profiles](#profiles).
+>
+> Everything else works as in the original, and the original's documentation below still applies. All credit for ComfyInject itself goes to its original author. Like the original, this fork is licensed under the [AGPL-3.0](LICENSE).
+
 A SillyTavern extension that automatically generates images from `[[IMG: ... ]]` markers in bot messages using your local ComfyUI instance.
 
 When your LLM outputs a marker, ComfyInject intercepts it, sends the prompt to ComfyUI, and replaces the marker with the generated image, all without leaving the chat. Multiple images per message are supported. Images are saved permanently into the chat history and survive page reloads. Outbound prompts sent to the LLM replace injected images with a compact token so the model maintains visual continuity across the conversation.
@@ -52,14 +59,14 @@ When your LLM outputs a marker, ComfyInject intercepts it, sends the prompt to C
 1. Open the Extensions panel in SillyTavern
 2. Click **Install extension** and paste in the repo URL:
    ```
-   https://github.com/Spadic21/ComfyInject
+   https://github.com/Marlkamer/ComfyInject
    ```
 
 **Option B — Git (command line):**
 1. Navigate to your SillyTavern root directory in File Explorer, click the address bar, type cmd and press Enter. This opens a command prompt directly in that folder.
 2. Paste this command in there:
 ```
-git clone https://github.com/Spadic21/ComfyInject "public/scripts/extensions/third-party/ComfyInject"
+git clone https://github.com/Marlkamer/ComfyInject "public/scripts/extensions/third-party/ComfyInject"
 ```
 
 **Option C — Manual download:**
@@ -180,6 +187,19 @@ To reset all advanced settings back to defaults while keeping your host, checkpo
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ---
+
+## Profiles
+
+The **Profile** bar under the host field saves the generation settings under a name so you can switch between setups (for example one per checkpoint) in one tap.
+
+A profile stores the checkpoint, workflow, prepend/negative/append prompts, steps, CFG, sampler, scheduler, denoise, resolutions and resolution lock, shot tags and shot lock, and seed control. It does **not** store the ComfyUI host, Max Poll Attempts or Marker Repair Notifications; those stay the same whichever profile is loaded.
+
+- **Dropdown**: load a profile. If the current profile has unsaved changes you'll be asked before they're discarded. "— No profile —" detaches without changing any values.
+- **Save** (disk icon): write the current values into the selected profile (or name a new one if none is selected).
+- **Save as** (file-plus icon): save the current values as a new profile.
+- **Rename** (pencil) / **Delete** (bin): act on the selected profile. Deleting leaves the current values in place.
+
+An "Unsaved changes" line appears whenever the values differ from the selected profile. Profiles live in SillyTavern's own settings, so they follow your ST user across devices. "Reset Advanced to Defaults" never deletes profiles.
 
 ## Marker Format
 
@@ -449,6 +469,8 @@ A few things to check:
 ## License
 
 AGPLv3 — see [LICENSE](LICENSE) for details.
+
+This fork is a modified version of [ComfyInject by Spadic21](https://github.com/Spadic21/ComfyInject), distributed under the same license. The changes made in this fork are listed at the top of this README.
 
 ---
 

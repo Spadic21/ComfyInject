@@ -88,4 +88,39 @@ export const defaultSettings = Object.freeze({
         BACKVIEW:  "from behind",
         POV:       "pov",
     },
+
+    // --- Profiles ---
+    // Named snapshots of the PROFILE_KEYS below. Managed from the Profile bar in the UI.
+    // profiles: { [name: string]: { [key in PROFILE_KEYS]: any } }
+    profiles: {},
+    // Name of the profile the live settings were last loaded from / saved to.
+    // Empty string means "no profile" (free-floating settings).
+    active_profile: "",
 });
+
+// Settings captured by a profile. Deliberately excludes:
+//   comfy_host          — where ComfyUI lives is a property of the setup, not of the style
+//   max_poll_attempts   — timeout behaviour, not generation style
+//   repair_toast_mode   — UI notification preference
+//   profiles / active_profile — the profile store itself
+export const PROFILE_KEYS = Object.freeze([
+    "checkpoint",
+    "workflow",
+    "negative_prompt",
+    "prepend_prompt",
+    "append_prompt",
+    "steps",
+    "cfg",
+    "sampler",
+    "scheduler",
+    "denoise",
+    "resolutions",
+    "resolution_lock_enabled",
+    "resolution_lock",
+    "shot_lock_enabled",
+    "shot_lock",
+    "seed_lock_enabled",
+    "seed_lock_mode",
+    "seed_lock_value",
+    "shot_tags",
+]);
