@@ -5,7 +5,7 @@
   "optional": [],
   "js": "index.js",
   "author": "K (fork by Marlkamer)",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "homePage": "https://github.com/Marlkamer/ComfyInject",
   "description": "Parses [[IMG: ... ]] markers and injects ComfyUI images into chat.",
   "auto_update": false,
