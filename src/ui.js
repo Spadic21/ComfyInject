@@ -1,5 +1,17 @@
 import { MODULE_NAME, defaultSettings } from "../settings.js";
 import { openGallery } from "./gallery.js";
+import {
+    validateName,
+    listProfiles,
+    getActiveProfile,
+    profileExists,
+    isDirty,
+    loadProfile,
+    saveProfile,
+    renameProfile,
+    deleteProfile,
+    clearActiveProfile,
+} from "./profiles.js";
 
 const EXTENSION_FOLDER = `scripts/extensions/third-party/ComfyInject`;
 
@@ -18,6 +30,9 @@ function getSettings() {
 function saveSettings() {
     const { saveSettingsDebounced } = SillyTavern.getContext();
     saveSettingsDebounced();
+    // Every settings edit funnels through here, so this keeps the
+    // "unsaved changes" indicator in step with the inputs.
+    updateProfileStatus();
 }
 
 /**
@@ -40,13 +55,15 @@ async function fetchCheckpoints() {
  * Validates that a workflow file exists in the workflows folder.
  * Shows a toastr error if the file doesn't exist, success if it does.
  * @param {string} filename - The workflow filename to validate
+ * @param {object} [options]
+ * @param {boolean} [options.quietSuccess=false] - Only toast on failure
  */
-async function validateWorkflow(filename) {
+async function validateWorkflow(filename, { quietSuccess = false } = {}) {
     if (!filename || !filename.trim()) return;
     try {
         const response = await fetch(`/${EXTENSION_FOLDER}/workflows/${filename.trim()}`, { method: "HEAD" });
         if (response.ok) {
-            toastr.success(`Workflow "${filename}" found!`, "ComfyInject");
+            if (!quietSuccess) toastr.success(`Workflow "${filename}" found!`, "ComfyInject");
         } else {
             toastr.error(`Workflow "${filename}" not found in the workflows folder.`, "ComfyInject");
         }
@@ -443,7 +460,7 @@ function wireEvents() {
     // Reset button — resets everything except comfy_host, checkpoint, and workflow
     $("#comfyinject_reset").on("click", function () {
         const settings = getSettings();
-        const { comfy_host, checkpoint, workflow } = settings;
+        const { comfy_host, checkpoint, workflow, profiles, active_profile } = settings;
 
         // Reset to defaults
         Object.assign(settings, structuredClone(defaultSettings));
@@ -453,10 +470,225 @@ function wireEvents() {
         settings.checkpoint = checkpoint;
         settings.workflow = workflow;
 
+        // Restore the profile store — resetting the live values must never delete
+        // saved profiles. The active profile stays selected and shows as modified.
+        settings.profiles = profiles;
+        settings.active_profile = active_profile;
+
         saveSettings();
         populateUI();
 
         toastr.success("Advanced settings reset to defaults!", "ComfyInject");
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Profiles
+// ---------------------------------------------------------------------------
+
+/** Escapes text for safe interpolation into popup HTML. */
+function escapeHtml(text) {
+    return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+/**
+ * Asks the user for a line of text using ST's popup, falling back to the browser
+ * prompt on ST builds that don't expose Popup on the context.
+ * @returns {Promise<string|null>} The entered text, or null if cancelled
+ */
+async function askText(header, text, defaultValue = "") {
+    const { Popup } = SillyTavern.getContext();
+    if (Popup?.show?.input) {
+        return await Popup.show.input(escapeHtml(header), escapeHtml(text), defaultValue);
+    }
+    return window.prompt(`${header}\n\n${text}`, defaultValue);
+}
+
+/**
+ * Asks the user a yes/no question.
+ * @returns {Promise<boolean>}
+ */
+async function askConfirm(header, text) {
+    const { Popup, POPUP_RESULT } = SillyTavern.getContext();
+    if (Popup?.show?.confirm) {
+        const result = await Popup.show.confirm(escapeHtml(header), escapeHtml(text));
+        return result === (POPUP_RESULT?.AFFIRMATIVE ?? 1);
+    }
+    return window.confirm(`${header}\n\n${text}`);
+}
+
+/**
+ * Rebuilds the profile dropdown and button states from settings.
+ */
+function renderProfileBar() {
+    const select = $("#comfyinject_profile_select");
+    const active = getActiveProfile();
+
+    select.empty();
+    // .text() rather than string interpolation so names can't inject markup
+    select.append($("<option>").val("").text("— No profile —"));
+    for (const name of listProfiles()) {
+        select.append($("<option>").val(name).text(name));
+    }
+    select.val(active);
+
+    // Rename / delete only make sense with a profile selected
+    $("#comfyinject_profile_rename, #comfyinject_profile_delete")
+        .toggleClass("disabled", !active)
+        .css({ opacity: active ? 1 : 0.4, "pointer-events": active ? "auto" : "none" });
+
+    updateProfileStatus();
+}
+
+/**
+ * Shows or hides the "unsaved changes" line under the profile bar.
+ */
+function updateProfileStatus() {
+    $("#comfyinject_profile_status").toggle(isDirty());
+}
+
+/**
+ * Re-renders every input after the live settings were swapped out underneath them.
+ */
+function refreshAfterProfileChange() {
+    populateUI();
+    renderProfileBar();
+    // Re-render the checkpoint dropdown so the bold "current" entry follows the profile
+    refreshCheckpointList(false);
+}
+
+/**
+ * Prompts for a new profile name, handling validation and overwrite confirmation.
+ * @returns {Promise<string|null>} The confirmed name, or null if cancelled
+ */
+async function promptNewProfileName(header, defaultValue) {
+    const raw = await askText(header, "Profile name:", defaultValue);
+    if (raw === null) return null;
+
+    const check = validateName(raw);
+    if (!check.ok) {
+        toastr.error(check.error, "ComfyInject");
+        return null;
+    }
+
+    if (profileExists(check.name)) {
+        const overwrite = await askConfirm(
+            "Overwrite profile?",
+            `A profile named "${check.name}" already exists. Replace it with the current settings?`,
+        );
+        if (!overwrite) return null;
+    }
+
+    return check.name;
+}
+
+/**
+ * Wires up the profile bar controls.
+ */
+function wireProfileEvents() {
+    // Switch profile
+    $("#comfyinject_profile_select").on("change", async function () {
+        const target = String($(this).val() ?? "");
+        const current = getActiveProfile();
+        if (target === current) return;
+
+        if (isDirty()) {
+            const discard = await askConfirm(
+                "Discard unsaved changes?",
+                `"${current}" has unsaved changes. Switching will lose them.`,
+            );
+            if (!discard) {
+                $(this).val(current);
+                return;
+            }
+        }
+
+        if (target === "") {
+            // Detach: keep the current values, just stop tracking a profile
+            clearActiveProfile();
+        } else {
+            loadProfile(target);
+            validateWorkflow(getSettings().workflow, { quietSuccess: true });
+            toastr.info(`Loaded profile "${target}"`, "ComfyInject");
+        }
+
+        saveSettings();
+        refreshAfterProfileChange();
+    });
+
+    // Save (overwrite active profile, or behave like Save As when none is active)
+    $("#comfyinject_profile_save").on("click", async function () {
+        const active = getActiveProfile();
+        let name = active;
+
+        if (!active) {
+            name = await promptNewProfileName("Save profile", "");
+            if (!name) return;
+        }
+
+        saveProfile(name);
+        saveSettings();
+        renderProfileBar();
+        toastr.success(`Saved profile "${name}"`, "ComfyInject");
+    });
+
+    // Save As
+    $("#comfyinject_profile_save_as").on("click", async function () {
+        const active = getActiveProfile();
+        const name = await promptNewProfileName("Save as new profile", active ? `${active} copy` : "");
+        if (!name) return;
+
+        saveProfile(name);
+        saveSettings();
+        renderProfileBar();
+        toastr.success(`Saved profile "${name}"`, "ComfyInject");
+    });
+
+    // Rename
+    $("#comfyinject_profile_rename").on("click", async function () {
+        const active = getActiveProfile();
+        if (!active) return;
+
+        const raw = await askText("Rename profile", "New name:", active);
+        if (raw === null) return;
+
+        const check = validateName(raw);
+        if (!check.ok) {
+            toastr.error(check.error, "ComfyInject");
+            return;
+        }
+        if (check.name === active) return;
+        if (profileExists(check.name)) {
+            toastr.error(`A profile named "${check.name}" already exists.`, "ComfyInject");
+            return;
+        }
+
+        renameProfile(active, check.name);
+        saveSettings();
+        renderProfileBar();
+        toastr.success(`Renamed to "${check.name}"`, "ComfyInject");
+    });
+
+    // Delete
+    $("#comfyinject_profile_delete").on("click", async function () {
+        const active = getActiveProfile();
+        if (!active) return;
+
+        const confirmed = await askConfirm(
+            "Delete profile?",
+            `Delete "${active}"? The current settings stay as they are; only the saved profile is removed.`,
+        );
+        if (!confirmed) return;
+
+        deleteProfile(active);
+        saveSettings();
+        renderProfileBar();
+        toastr.success(`Deleted profile "${active}"`, "ComfyInject");
     });
 }
 
@@ -468,7 +700,9 @@ export async function initUI() {
     const settingsHtml = await $.get(`/${EXTENSION_FOLDER}/settings.html`);
     $("#extensions_settings").append(settingsHtml);
     populateUI();
+    renderProfileBar();
     wireEvents();
+    wireProfileEvents();
 
     // Silently try to populate the checkpoint list on load — no toast if ComfyUI isn't running
     refreshCheckpointList(false);

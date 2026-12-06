@@ -4,9 +4,9 @@
   "requires": [],
   "optional": [],
   "js": "index.js",
-  "author": "K",
+  "author": "K (fork by Marlkamer)",
   "version": "0.3.0",
-  "homePage": "https://github.com/Spadic21/ComfyInject",
+  "homePage": "https://github.com/Marlkamer/ComfyInject",
   "description": "Parses [[IMG: ... ]] markers and injects ComfyUI images into chat.",
   "auto_update": false,
   "generate_interceptor": "comfyInjectInterceptor"
