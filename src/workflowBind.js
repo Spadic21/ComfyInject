@@ -481,22 +481,32 @@ export function bindWorkflow(workflow, values, { mode = "auto" } = {}) {
 }
 
 /**
- * One-line, human-readable summary of a plan, for the settings panel.
+ * Human-readable summary of a plan, one entry per line, each with a level so the
+ * settings panel can colour lines individually:
+ *   ok      — a value will reach the workflow (filled automatically or by placeholder)
+ *   caution — a value won't reach the workflow, or nothing will
+ *   info    — neutral explanation
+ *   error   — the file can't be used at all
  * @param {ReturnType<typeof planAutoFill>} plan
  * @param {object} workflow
- * @returns {string}
+ * @returns {Array<{ text: string, level: "ok"|"caution"|"info"|"error" }>}
  */
-export function describePlan(plan, workflow) {
+export function describePlanLines(plan, workflow) {
     const lines = [];
+    const notApi = !workflow || typeof workflow !== "object" || nodesOf(workflow).length === 0;
+
     if (plan.explicit.length > 0) {
-        lines.push(`Placeholders: ${plan.explicit.map((r) => ROLE_LABELS[r]).join(", ")}`);
+        lines.push({ text: `Placeholders: ${plan.explicit.map((r) => ROLE_LABELS[r]).join(", ")}`, level: "ok" });
     }
     if (!plan.active) {
-        lines.push(plan.reason);
-        return lines.join("\n");
+        let level = "info";
+        if (notApi) level = "error";
+        else if (plan.explicit.length === 0) level = "caution"; // nothing will reach the workflow
+        lines.push({ text: plan.reason, level });
+        return lines;
     }
 
-    // Group bindings by node: "KSampler #82: seed, steps, CFG…"
+    // Group bindings by node: "Fills seed, steps, CFG… → KSampler #82"
     const byNode = new Map();
     for (const b of plan.bindings) {
         const key = b.nodeId;
@@ -507,15 +517,28 @@ export function describePlan(plan, workflow) {
     }
     for (const [id, { classType, roles }] of byNode) {
         const title = workflow?.[id]?._meta?.title;
-        lines.push(`Fills ${roles.join(", ")} → ${title && title !== classType ? `${title} (#${id})` : `${classType} #${id}`}`);
+        lines.push({
+            text: `Fills ${roles.join(", ")} → ${title && title !== classType ? `${title} (#${id})` : `${classType} #${id}`}`,
+            level: "ok",
+        });
     }
     const reasons = new Set(plan.skipped.map((s) => s.reason));
     if (plan.bindings.length === 0 && reasons.size === 1) {
-        lines.push(`Nothing filled automatically. ${[...reasons][0]}`);
+        lines.push({ text: `Nothing filled automatically. ${[...reasons][0]}`, level: "caution" });
     } else {
         for (const s of plan.skipped) {
-            lines.push(`Not filled: ${ROLE_LABELS[s.role]}. ${s.reason}`);
+            lines.push({ text: `Not filled: ${ROLE_LABELS[s.role]}. ${s.reason}`, level: "caution" });
         }
     }
-    return lines.join("\n");
+    return lines;
+}
+
+/**
+ * Plain-text version of describePlanLines (used for console logging).
+ * @param {ReturnType<typeof planAutoFill>} plan
+ * @param {object} workflow
+ * @returns {string}
+ */
+export function describePlan(plan, workflow) {
+    return describePlanLines(plan, workflow).map((line) => line.text).join("\n");
 }

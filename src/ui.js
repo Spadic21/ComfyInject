@@ -1,6 +1,6 @@
 import { MODULE_NAME, defaultSettings } from "../settings.js";
 import { openGallery } from "./gallery.js";
-import { planAutoFill, describePlan } from "./workflowBind.js";
+import { planAutoFill, describePlanLines } from "./workflowBind.js";
 import {
     validateName,
     listProfiles,
@@ -54,6 +54,15 @@ async function fetchCheckpoints() {
 
 let workflowCheckToken = 0;
 
+// Colours for the lines of the note under the Workflow field. Green and red come
+// from the SillyTavern theme; ST has no amber, so that one is fixed.
+const NOTE_COLORS = Object.freeze({
+    ok: "var(--active, rgb(88, 182, 0))",
+    caution: "rgb(230, 160, 30)",
+    error: "var(--warning, rgb(255, 0, 0))",
+    info: "",
+});
+
 /**
  * Validates a workflow file: that it exists, parses, and how ComfyInject's values
  * will reach it (placeholders and/or no-placeholder filling). The result is shown under the
@@ -65,13 +74,20 @@ let workflowCheckToken = 0;
 async function validateWorkflow(filename, { quietSuccess = false } = {}) {
     const mapping = $("#comfyinject_workflow_mapping");
     const token = ++workflowCheckToken;
-    const show = (text, isError = false) => {
+    // Each line is coloured on its own, so one caveat doesn't make the whole note look like an error
+    const show = (lines) => {
         if (token !== workflowCheckToken) return; // a newer check superseded this one
-        mapping.text(text).css("color", isError ? "var(--warning, orange)" : "").toggle(Boolean(text));
+        mapping.empty();
+        for (const { text, level } of lines) {
+            // .text() rather than HTML so node titles from the workflow can't inject markup
+            mapping.append($("<span>").css({ display: "block", color: NOTE_COLORS[level] ?? "" }).text(text));
+        }
+        mapping.toggle(lines.length > 0);
     };
+    const showError = (text) => show([{ text, level: "error" }]);
 
     if (!filename || !filename.trim()) {
-        show("");
+        show([]);
         return;
     }
 
@@ -79,13 +95,13 @@ async function validateWorkflow(filename, { quietSuccess = false } = {}) {
     try {
         response = await fetch(`/${EXTENSION_FOLDER}/workflows/${filename.trim()}`);
     } catch (err) {
-        show("Could not check the workflow file.", true);
+        showError("Could not check the workflow file.");
         toastr.error(`Could not check workflow file.`, "ComfyInject");
         return;
     }
 
     if (!response.ok) {
-        show("Not found in the workflows folder.", true);
+        showError("Not found in the workflows folder.");
         toastr.error(`Workflow "${filename}" not found in the workflows folder.`, "ComfyInject");
         return;
     }
@@ -94,14 +110,14 @@ async function validateWorkflow(filename, { quietSuccess = false } = {}) {
     try {
         workflow = await response.json();
     } catch (err) {
-        show("Not valid JSON.", true);
+        showError("Not valid JSON.");
         toastr.error(`Workflow "${filename}" is not valid JSON.`, "ComfyInject");
         return;
     }
 
     const plan = planAutoFill(workflow, { mode: getSettings().no_placeholder_mode ?? "auto" });
     const usable = plan.active ? plan.bindings.length > 0 : plan.explicit.length > 0;
-    show(describePlan(plan, workflow), !usable || plan.skipped.length > 0);
+    show(describePlanLines(plan, workflow));
 
     if (!usable) {
         toastr.warning(`ComfyInject's values won't reach "${filename}". See the note under the Workflow field.`, "ComfyInject");
