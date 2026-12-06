@@ -6,6 +6,7 @@
 >
 > **What this fork changes**:
 > - **Profiles**: save the checkpoint generation settings under a name and switch between them from the settings panel. See [Profiles](#profiles).
+> - **No-placeholder workflows**: use a plain "Export (API)" workflow from ComfyUI as-is, without adding placeholders by hand; SillyTavern-style `%placeholders%` are accepted too. See [Workflows without placeholders](#workflows-without-placeholders).
 >
 > Everything else works as in the original, and the original's documentation below still applies. All credit for ComfyInject itself goes to its original author. Like the original, this fork is licensed under the [AGPL-3.0](LICENSE).
 
@@ -364,6 +365,23 @@ In messages with multiple images, each retry button only affects its own image â
 ---
 
 ## Custom Workflows
+
+### Workflows without placeholders
+
+You don't have to add placeholders. Build the workflow in ComfyUI, use **Export (API)**, drop the file into `workflows/` and type its name in the Workflow field. When a workflow has no placeholders, ComfyInject finds the standard nodes and writes its values into them:
+
+| Value | Where it goes |
+|---|---|
+| Prompt / negative | The text-encode node that the sampler's `positive` / `negative` input leads back to (`CLIPTextEncode`, `CLIPTextEncodeSDXL`, `CLIPTextEncodeFlux`), following through ControlNet and similar conditioning nodes |
+| Seed, steps, CFG, sampler, scheduler, denoise | The `KSampler` / `KSamplerAdvanced`. With a hires pass, the first sampler gets everything and later samplers only get the seed |
+| Width / height | The empty-latent node feeding the sampler |
+| Model | The `CheckpointLoaderSimple` / `UNETLoader` that the sampler's `model` input leads back to, through any LoRA loaders |
+
+The note under the Workflow field shows exactly which node gets which value, and lists anything it couldn't place (for example `SamplerCustomAdvanced` graphs, or a negative that shares the positive's encoder). For those, add placeholders.
+
+Placeholders always win. **No-placeholder workflows** in Advanced Settings controls the rest: *Only workflows without any placeholders* (default) leaves any workflow that has placeholders exactly as before; *Also fill gaps in workflows with placeholders* also fills values left hard-coded in such a workflow; *Off* uses placeholders only.
+
+SillyTavern-style placeholders are accepted too: `%prompt%`, `%negative_prompt%`, `%seed%`, `%steps%`, `%scale%` (or `%cfg%`), `%sampler%`, `%scheduler%`, `%denoise%`, `%width%`, `%height%`, `%model%` (or `%checkpoint%`). Placeholders ComfyInject has no value for (`%vae%`, `%clip_skip%`, avatars) are reported in the browser console.
 
 The default workflow (`workflows/comfyinject_default.json`) uses only built-in ComfyUI nodes and works out of the box with any standard checkpoint.
 

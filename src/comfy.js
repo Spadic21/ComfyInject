@@ -1,5 +1,6 @@
 import { MODULE_NAME } from "../settings.js";
 import { resolveSeed } from "./state.js";
+import { bindWorkflow, describePlan } from "./workflowBind.js";
 
 const EXTENSION_FOLDER = `scripts/extensions/third-party/ComfyInject`;
 
@@ -28,27 +29,6 @@ async function loadWorkflow() {
         throw new Error(`[ComfyInject] Failed to load workflow "${filename}": ${response.status}`);
     }
     return await response.json();
-}
-
-/**
- * Fills all {{PLACEHOLDER}} tokens in the workflow with real values.
- * Operates on a deep copy so the original is never mutated.
- * @param {object} workflow - The raw workflow object
- * @param {object} values - Key/value pairs to substitute
- * @returns {object} The filled workflow object
- */
-function fillWorkflow(workflow, values) {
-    let workflowStr = JSON.stringify(workflow);
-
-    for (const [key, value] of Object.entries(values)) {
-        const placeholder = `"{{${key}}}"`;
-        const replacement = JSON.stringify(value);
-        while (workflowStr.includes(placeholder)) {
-            workflowStr = workflowStr.replace(placeholder, replacement);
-        }
-    }
-
-    return JSON.parse(workflowStr);
 }
 
 /**
@@ -161,7 +141,7 @@ export async function generateImage({ prompt, ar, shot, seed, messageIndex, bypa
 
     // Load and fill the workflow
     const workflow = await loadWorkflow();
-    const filled = fillWorkflow(workflow, {
+    const { workflow: filled, plan, unresolved } = bindWorkflow(workflow, {
         CHECKPOINT:       settings.checkpoint,
         POSITIVE_PROMPT:  positivePrompt,
         NEGATIVE_PROMPT:  settings.negative_prompt,
@@ -173,7 +153,16 @@ export async function generateImage({ prompt, ar, shot, seed, messageIndex, bypa
         SAMPLER:          settings.sampler,
         SCHEDULER:        settings.scheduler,
         DENOISE:          settings.denoise,
-    });
+    }, { mode: settings.no_placeholder_mode ?? "auto" });
+
+    if (plan.active) {
+        console.debug(`[ComfyInject] Filling workflow without placeholders:\n${describePlan(plan, workflow)}`);
+    }
+    if (unresolved.length > 0) {
+        // Usually a typo, or a SillyTavern placeholder ComfyInject has no value for
+        // (%vae%, %clip_skip%, avatars). ComfyUI will most likely reject the job.
+        console.warn(`[ComfyInject] Unresolved placeholders in "${settings.workflow}": ${unresolved.join(", ")}`);
+    }
 
     // Submit to ComfyUI and wait for the result
     const promptId = await submitPrompt(filled, settings.comfy_host);

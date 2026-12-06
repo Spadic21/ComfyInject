@@ -36,6 +36,13 @@ export const defaultSettings = Object.freeze({
     scheduler: "normal",
     denoise: 1.0,
 
+    // --- No-placeholder workflows ---
+    // How values reach workflows exported from ComfyUI without placeholders.
+    // "auto"   = fill the standard nodes only when the workflow has no placeholders at all
+    // "always" = also fill any value that has no placeholder in a workflow that has some
+    // "off"    = placeholders only (the original behaviour)
+    no_placeholder_mode: "auto",
+
     // --- Polling ---
     // Maximum number of 1-second polls before giving up on an image.
     max_poll_attempts: 180,

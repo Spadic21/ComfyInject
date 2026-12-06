@@ -51,6 +51,7 @@
                 <label for="comfyinject_workflow">Workflow</label>
                 <small style="display: block; margin-bottom: 4px;">Filename of the workflow JSON in the workflows folder.</small>
                 <input id="comfyinject_workflow" type="text" class="text_pole" placeholder="comfyinject_default.json" />
+                <small id="comfyinject_workflow_mapping" style="display: none; white-space: pre-line; margin-top: 4px;"></small>
             </div>
 
             <hr class="sysHR" />
@@ -256,6 +257,19 @@
                         </div>
                     </div>
                 </div>
+
+                <hr class="sysHR" />
+
+                <!-- No-placeholder workflows -->
+                <div class="flex-container flexGap5 alignItemsCenter">
+                    <label for="comfyinject_no_placeholder_mode">No-placeholder workflows</label>
+                    <select id="comfyinject_no_placeholder_mode" class="text_pole">
+                        <option value="auto">Only workflows without any placeholders</option>
+                        <option value="always">Also fill gaps in workflows with placeholders</option>
+                        <option value="off">Off (placeholders only)</option>
+                    </select>
+                </div>
+                <small>Lets you use a plain "Export (API)" file from ComfyUI as-is: the prompts, sampler settings, size and model are written into the standard nodes. Placeholders always take priority. "Also fill gaps" also fills values you left hard-coded in a workflow that has some placeholders.</small>
 
                 <hr class="sysHR" />
 

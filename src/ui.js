@@ -1,5 +1,6 @@
 import { MODULE_NAME, defaultSettings } from "../settings.js";
 import { openGallery } from "./gallery.js";
+import { planAutoFill, describePlan } from "./workflowBind.js";
 import {
     validateName,
     listProfiles,
@@ -51,24 +52,61 @@ async function fetchCheckpoints() {
     }
 }
 
+let workflowCheckToken = 0;
+
 /**
- * Validates that a workflow file exists in the workflows folder.
- * Shows a toastr error if the file doesn't exist, success if it does.
+ * Validates a workflow file: that it exists, parses, and how ComfyInject's values
+ * will reach it (placeholders and/or no-placeholder filling). The result is shown under the
+ * Workflow field so problems are visible before the first generation.
  * @param {string} filename - The workflow filename to validate
  * @param {object} [options]
  * @param {boolean} [options.quietSuccess=false] - Only toast on failure
  */
 async function validateWorkflow(filename, { quietSuccess = false } = {}) {
-    if (!filename || !filename.trim()) return;
+    const mapping = $("#comfyinject_workflow_mapping");
+    const token = ++workflowCheckToken;
+    const show = (text, isError = false) => {
+        if (token !== workflowCheckToken) return; // a newer check superseded this one
+        mapping.text(text).css("color", isError ? "var(--warning, orange)" : "").toggle(Boolean(text));
+    };
+
+    if (!filename || !filename.trim()) {
+        show("");
+        return;
+    }
+
+    let response;
     try {
-        const response = await fetch(`/${EXTENSION_FOLDER}/workflows/${filename.trim()}`, { method: "HEAD" });
-        if (response.ok) {
-            if (!quietSuccess) toastr.success(`Workflow "${filename}" found!`, "ComfyInject");
-        } else {
-            toastr.error(`Workflow "${filename}" not found in the workflows folder.`, "ComfyInject");
-        }
+        response = await fetch(`/${EXTENSION_FOLDER}/workflows/${filename.trim()}`);
     } catch (err) {
+        show("Could not check the workflow file.", true);
         toastr.error(`Could not check workflow file.`, "ComfyInject");
+        return;
+    }
+
+    if (!response.ok) {
+        show("Not found in the workflows folder.", true);
+        toastr.error(`Workflow "${filename}" not found in the workflows folder.`, "ComfyInject");
+        return;
+    }
+
+    let workflow;
+    try {
+        workflow = await response.json();
+    } catch (err) {
+        show("Not valid JSON.", true);
+        toastr.error(`Workflow "${filename}" is not valid JSON.`, "ComfyInject");
+        return;
+    }
+
+    const plan = planAutoFill(workflow, { mode: getSettings().no_placeholder_mode ?? "auto" });
+    const usable = plan.active ? plan.bindings.length > 0 : plan.explicit.length > 0;
+    show(describePlan(plan, workflow), !usable || plan.skipped.length > 0);
+
+    if (!usable) {
+        toastr.warning(`ComfyInject's values won't reach "${filename}". See the note under the Workflow field.`, "ComfyInject");
+    } else if (!quietSuccess) {
+        toastr.success(`Workflow "${filename}" found!`, "ComfyInject");
     }
 }
 
@@ -152,6 +190,7 @@ function populateUI() {
     $("#comfyinject_scheduler").val(settings.scheduler);
     $("#comfyinject_denoise").val(settings.denoise);
     $("#comfyinject_max_poll_attempts").val(settings.max_poll_attempts);
+    $("#comfyinject_no_placeholder_mode").val(settings.no_placeholder_mode || "auto");
 
     // Resolution lock
     $("#comfyinject_resolution_lock_enabled").prop("checked", settings.resolution_lock_enabled);
@@ -451,6 +490,13 @@ function wireEvents() {
         saveSettings();
     });
 
+    // No-placeholder workflows mode
+    $("#comfyinject_no_placeholder_mode").on("change", function () {
+        getSettings().no_placeholder_mode = $(this).val();
+        saveSettings();
+        validateWorkflow(getSettings().workflow, { quietSuccess: true });
+    });
+
     // Marker repair notifications
     $("#comfyinject_repair_toast_mode").on("change", function () {
         getSettings().repair_toast_mode = $(this).val();
@@ -706,4 +752,7 @@ export async function initUI() {
 
     // Silently try to populate the checkpoint list on load — no toast if ComfyUI isn't running
     refreshCheckpointList(false);
+
+    // Show how the current workflow will be filled, without a success toast
+    validateWorkflow(getSettings().workflow, { quietSuccess: true });
 }
